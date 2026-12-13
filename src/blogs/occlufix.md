@@ -59,7 +59,7 @@ Occlufix has demonstrated significant success in its primary objective:
 
 The complete codebase, including the training pipeline, pre-trained model checkpoints, and inference notebooks, is publicly available on GitHub:
 
-[GitHub – OccluFix Face Inpainting](https://github.com/R0h-a-a-n/OccluFix)
+[GitHub – OccluFix Face Inpainting](https://github.com/xorhaan/OccluFix)
 
 The repository provides comprehensive support for:
 
