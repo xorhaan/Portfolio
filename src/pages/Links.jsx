@@ -5,7 +5,7 @@ export const email = 'ssrohaan178@gmail.com';
 
 export function ResumeLink() {
   return (
-    <a className="button outline-button" href="https://drive.google.com/drive/folders/1X5CBzZxcyMRSiu7u1w-vdxJuXVBU0T8m?usp=sharing" target="_blank" rel="noreferrer">
+    <a className="button outline-button" href="https://drive.google.com/drive/folders/1LCOFJdkHwpENWaGyoMnDogUZjFB_wrTq" target="_blank" rel="noreferrer">
       Resume <FiArrowUpRight />
     </a>
   );

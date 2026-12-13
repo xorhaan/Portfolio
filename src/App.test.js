@@ -1,15 +1,24 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import About from './pages/About';
 import StageNavigation from './pages/StageNavigation';
 import Home from './pages/Home';
 import ProjectsPage from './pages/ProjectsPage';
 import { projects } from './projects';
 
+jest.mock('./posts', () => ({
+  posts: [{ slug: 'kegworks-winery', title: 'Winery on macOS' }],
+}));
+
+function CurrentPath() {
+  const { pathname, hash } = useLocation();
+  return <output>{pathname}{hash}</output>;
+}
+
 test('the homepage links to each case study and its repository', () => {
   render(<MemoryRouter><Home /></MemoryRouter>);
   expect(screen.getByRole('link', { name: 'View projects' })).toHaveAttribute('href', '#projects');
-  expect(screen.queryByText(/leetcode/i)).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: /leetcode/i })).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', 'https://github.com/xorhaan');
   expect(screen.getByRole('link', { name: 'LinkedIn' })).toHaveAttribute('href', 'https://www.linkedin.com/in/r0h-a-a-n/');
   for (const project of projects) {
@@ -26,11 +35,11 @@ test('About contains LeetCode as its second section with the new username', () =
   expect(screen.getByRole('img', { name: /heatmap/i })).toHaveAttribute('src', expect.stringContaining('leetcard.jacoblin.cool/xorhaan'));
 });
 
-test('one keyboard step advances one stage and the last stage hides the helper', () => {
+function renderStages(content) {
   const layout = (
     <>
       <header className="site-header" />
-      <About />
+      {content}
       <footer data-stage="Contact" />
     </>
   );
@@ -48,12 +57,17 @@ test('one keyboard step advances one stage and the last stage hides the helper',
     });
   });
   rerender(<MemoryRouter>{layout}<StageNavigation /></MemoryRouter>);
-  expect(screen.getByRole('button', { name: /next leetcode/i })).toBeInTheDocument();
+  return () => active;
+}
+
+test('one keyboard step advances one stage and the last stage hides the helper', () => {
+  const active = renderStages(<About />);
+  expect(screen.getByRole('button', { name: /^leetcode$/i })).toBeInTheDocument();
   fireEvent.keyDown(window, { key: 'PageDown' });
-  expect(active).toBe(1);
-  fireEvent.click(screen.getByRole('button', { name: /next contact/i }));
-  expect(active).toBe(2);
-  expect(screen.queryByRole('button', { name: /next/i })).not.toBeInTheDocument();
+  expect(active()).toBe(1);
+  fireEvent.click(screen.getByRole('button', { name: /^contact$/i }));
+  expect(active()).toBe(2);
+  expect(screen.queryByRole('button', { name: /^contact$/i })).not.toBeInTheDocument();
 });
 
 test('project galleries wrap independently', () => {
@@ -66,18 +80,48 @@ test('project galleries wrap independently', () => {
   expect(gallery.getByRole('img')).toHaveAttribute('src', '/projects/convidat1.png');
 });
 
-test('wheel input remains native over a project cover, even during repeated flicks', () => {
-  render(
-    <MemoryRouter>
-      <header className="site-header" />
-      <Home />
-      <StageNavigation />
-    </MemoryRouter>
-  );
-  const project = screen.getByRole('link', { name: 'Causana' });
-  for (const target of [project, project.querySelector('img')]) {
-    for (const deltaY of [100, 28, 14, 3, 1, 70, -80]) {
-      expect(fireEvent.wheel(target, { deltaY, cancelable: true })).toBe(true);
-    }
-  }
+test('new flicks over the same cover work before the previous momentum ends', () => {
+  const active = renderStages(<Home />);
+  const cover = screen.getByRole('link', { name: 'Causana' }).querySelector('img');
+  const wheel = deltaY => fireEvent.wheel(cover, { deltaY, cancelable: true });
+  for (const delta of [100, 50, 28, 14, 6, 3, 1]) wheel(delta);
+  expect(active()).toBe(1);
+  wheel(70);
+  expect(active()).toBe(2);
+  wheel(-30);
+  expect(active()).toBe(1);
+  expect(fireEvent.wheel(cover, { deltaY: 100, ctrlKey: true })).toBe(true);
+  expect(fireEvent.wheel(cover, { deltaX: 100, deltaY: 2 })).toBe(true);
+});
+
+test.each([
+  ['/projects', '/projects'],
+  ['/about', '/about'],
+  ['/leetcode', '/about#leetcode'],
+  ['/blog', '/blog'],
+  ['/contact', '/#contact'],
+  ['/home', '/'],
+  ['/blog/kegworks-winery', '/blog/kegworks-winery'],
+  ['/kegworks', '/blog/kegworks-winery'],
+])('runs the %s command', (command, destination) => {
+  render(<MemoryRouter><Home /><CurrentPath /></MemoryRouter>);
+  const input = screen.getByRole('combobox');
+  fireEvent.change(input, { target: { value: command } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(screen.getByRole('status').textContent).toBe(destination);
+});
+
+test('command prompt handles keyboard selection, unknown commands and clickable suggestions', () => {
+  render(<MemoryRouter><Home /><CurrentPath /></MemoryRouter>);
+  const input = screen.getByRole('combobox');
+  fireEvent.keyDown(document.body, { key: '/' });
+  expect(input).toHaveFocus();
+  fireEvent.keyDown(input, { key: 'ArrowDown' });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(screen.getByRole('status')).toHaveTextContent('/about');
+  fireEvent.change(input, { target: { value: '/invalid' } });
+  expect(screen.getByText(/unknown command/i)).toBeInTheDocument();
+  fireEvent.keyDown(input, { key: 'Escape' });
+  fireEvent.click(screen.getByRole('option', { name: /leetcode/i }));
+  expect(screen.getByRole('status')).toHaveTextContent('/about#leetcode');
 });

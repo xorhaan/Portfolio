@@ -9,6 +9,7 @@ import ProjectsPage from './pages/ProjectsPage';
 import Blog from './pages/Blog';
 import BlogPost from './pages/BlogPost';
 import StageNavigation from './pages/StageNavigation';
+import Contours from './pages/Contours';
 
 function Portfolio() {
   const { pathname, hash, key } = useLocation();
@@ -22,6 +23,7 @@ function Portfolio() {
 
   return (
     <>
+      <Contours />
       <Navbar />
       <main className="wrap">
         <Routes>

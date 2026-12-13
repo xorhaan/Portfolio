@@ -17,37 +17,54 @@ export default function StageNavigation() {
     const header = document.querySelector('.site-header');
     root.classList.add('staged');
     let gesture;
-    let fallback;
-    const debug = document.createElement('output');
-    debug.style.cssText = 'position:fixed;bottom:10px;left:10px';
-    document.body.append(debug);
 
     function update() {
       setNext(stages[currentStage(stages) + 1] || null);
     }
 
-    // Let the browser handle every wheel event. If a short flick snaps back
-    // to its starting section, finish the step without blocking the next one.
+    function destination(direction) {
+      const index = currentStage(stages);
+      const bounds = stages[index].getBoundingClientRect();
+      const top = header.offsetHeight;
+      // Let the browser scroll through tall content until its edge is visible.
+      if (bounds.height > window.innerHeight - top + 2 &&
+          (direction > 0 ? bounds.bottom > window.innerHeight + 2 : bounds.top < top - 2)) return null;
+      return stages[index + direction];
+    }
+
+    function step(target, direction) {
+      target.scrollIntoView({ block: direction > 0 ? 'start' : 'end' });
+    }
+
     function wheel(event) {
-      debug.textContent = 'wheel ' + event.deltaY + ' position ' + window.scrollY;
-      if (event.ctrlKey || event.metaKey || event.shiftKey ||
-          Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      if (!event.cancelable || event.defaultPrevented || event.ctrlKey || event.metaKey ||
+          event.shiftKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
       const direction = Math.sign(event.deltaY);
       const distance = Math.abs(event.deltaY) * (event.deltaMode ? 16 : 1);
-      if (!gesture || gesture.direction !== direction || distance > gesture.last * 2 + 8) {
-        gesture = { index: currentStage(stages), direction, distance: 0 };
+      const now = event.timeStamp;
+
+      // A new flick can begin before the previous one's inertia has stopped.
+      // Recognize renewed acceleration as well as pauses and reversals.
+      if (!gesture || direction !== gesture.direction || now - gesture.time > 90 ||
+          (gesture.decayed && distance > gesture.last * 1.5 + 2)) {
+        gesture = { direction, distance: 0, peak: 0, stepped: false, decayed: false };
       }
+      gesture.time = now;
       gesture.last = distance;
       gesture.distance += distance;
-      clearTimeout(fallback);
-      fallback = setTimeout(() => {
-        const { index, distance } = gesture;
-        debug.textContent += ' distance ' + distance + ' from ' + index + ' to ' + currentStage(stages) + ' at ' + window.scrollY;
-        gesture = null;
-        if (distance < 18 || currentStage(stages) !== index) return;
-        if (stages[index].offsetHeight > window.innerHeight - header.offsetHeight + 2) return;
-        stages[index + direction]?.scrollIntoView({ block: direction > 0 ? 'start' : 'end' });
-      }, 100);
+      gesture.peak = Math.max(gesture.peak, distance);
+      if (distance < gesture.peak * .4) gesture.decayed = true;
+
+      if (gesture.stepped) {
+        event.preventDefault();
+        return;
+      }
+      const target = destination(direction);
+      if (!target) return;
+      event.preventDefault();
+      if (gesture.distance < 4) return;
+      gesture.stepped = true;
+      step(target, direction);
     }
 
     function keyboard(event) {
@@ -55,27 +72,19 @@ export default function StageNavigation() {
           event.target.closest?.('input, textarea, select, [contenteditable], [role="slider"]')) return;
       const direction = { ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1 }[event.key];
       if (!direction) return;
-      const index = currentStage(stages);
-      const bounds = stages[index].getBoundingClientRect();
-      // On short screens allow ordinary scrolling within an oversized section.
-      if (direction > 0 ? bounds.bottom > window.innerHeight + 2 : bounds.top < header.offsetHeight - 2) {
-        return;
-      }
-      const destination = stages[index + direction];
-      if (!destination) return;
+      const target = destination(direction);
+      if (!target) return;
       event.preventDefault();
-      if (!event.repeat) destination.scrollIntoView({ block: direction > 0 ? 'start' : 'end' });
+      if (!event.repeat) step(target, direction);
     }
 
     update();
-    window.addEventListener('wheel', wheel, { passive: true });
+    window.addEventListener('wheel', wheel, { passive: false });
     window.addEventListener('keydown', keyboard);
     window.addEventListener('scroll', update, { passive: true });
     window.addEventListener('resize', update);
     return () => {
-      debug.remove();
       root.classList.remove('staged');
-      clearTimeout(fallback);
       window.removeEventListener('wheel', wheel);
       window.removeEventListener('keydown', keyboard);
       window.removeEventListener('scroll', update);
@@ -86,7 +95,7 @@ export default function StageNavigation() {
   if (!next) return null;
   return (
     <button className="next-stage" onClick={() => next.scrollIntoView()}>
-      <span>Next</span> {next.dataset.stage} <FiArrowDown aria-hidden="true" />
+      {next.dataset.stage} <FiArrowDown aria-hidden="true" />
     </button>
   );
 }

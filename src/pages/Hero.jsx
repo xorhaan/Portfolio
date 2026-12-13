@@ -1,5 +1,6 @@
 import { FiArrowDown } from 'react-icons/fi';
 import { ResumeLink, SocialLinks } from './Links';
+import CommandPrompt from './CommandPrompt';
 
 export default function Hero() {
   return (
@@ -14,6 +15,7 @@ export default function Hero() {
           <SocialLinks />
         </div>
       </div>
+      <CommandPrompt />
     </section>
   );
 }
